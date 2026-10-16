@@ -1,0 +1,42 @@
+# Stage 4 smoke run — ~1 GPU-h. Run this BEFORE grpo.yaml, every time.
+# You are not looking for learning. You are looking for two things:
+#   1. non-zero reward variance within groups
+#   2. completions that parse
+# If mean reward is pinned at 0.1, SFT did not take. Stop and fix stage 1.
+name: grpo_smoke
+task: countdown
+
+model:
+  base: Qwen/Qwen2.5-0.5B
+  sft_adapter: null
+
+lora:
+  r: 16
+  lora_alpha: 32
+  lora_dropout: 0.05
+  target_modules: [q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj]
+
+data:
+  max_nums: 3                         # easier: better odds of non-zero variance
+  train_rows: 200
+
+grpo:
+  num_generations: 4
+  max_completion_length: 200
+  temperature: 1.0
+  epsilon: 0.2
+  beta: 0.04
+  scale_rewards: true
+  loss_type: grpo
+  filter_zero_variance: true
+
+train:
+  max_steps: 50
+  per_device_train_batch_size: 2
+  gradient_accumulation_steps: 4
+  learning_rate: 2.0e-6
+  gradient_checkpointing: true
+  fp16: true
+  bf16: false
+  log_completions: true
+  push_to_hub: false

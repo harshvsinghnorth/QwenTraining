@@ -1,0 +1,16 @@
+[project]
+name = "postrain"
+version = "0.1.0"
+description = "LLM post-training (SFT -> RM -> DPO -> GRPO) on a single T4"
+requires-python = ">=3.10"
+
+[tool.setuptools.packages.find]
+include = ["postrain*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q --strict-markers"
+markers = [
+    "gpu: requires a CUDA device",
+    "trl: requires trl installed",
+]

@@ -1,0 +1,46 @@
+# Stage 4 — GRPO. The cost centre: ~16 GPU-h for the main run.
+# ALWAYS run configs/grpo_smoke.yaml first.
+name: grpo
+task: countdown
+
+model:
+  base: Qwen/Qwen2.5-0.5B
+  sft_adapter: null                   # set to your stage-1 Hub repo id
+
+lora:
+  r: 16
+  lora_alpha: 32
+  lora_dropout: 0.05
+  target_modules: [q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj]
+
+data:
+  max_nums: 4
+  train_rows: 20000
+
+grpo:
+  num_generations: 8                  # group size G
+  max_completion_length: 300
+  temperature: 1.0                    # exploration. NEVER lower this.
+  epsilon: 0.2                        # PPO-style trust region
+  beta: 0.04                          # KL penalty. TRL 1.12 defaults to 0.0 —
+                                      # set it explicitly and say which in the writeup.
+  scale_rewards: true
+  loss_type: grpo                     # also: dapo, dr_grpo, sapo
+  filter_zero_variance: true          # all-right or all-wrong groups teach nothing
+
+train:
+  max_steps: 500
+  per_device_train_batch_size: 4
+  gradient_accumulation_steps: 8
+  learning_rate: 2.0e-6               # RL wants ~100x less than SFT
+  gradient_checkpointing: true
+  fp16: true
+  bf16: false
+  save_steps: 50                      # Kaggle will kill this run. assume it.
+  push_to_hub: true
+  log_completions: true               # the most important line in this file
+
+report:
+  pass_at_1_curve: true               # vs the week-1 baseline. the headline.
+  length_curve: true                  # climbs on its own. nobody optimises for it.
+  grep_for_backtracking: true         # find the self-correction samples

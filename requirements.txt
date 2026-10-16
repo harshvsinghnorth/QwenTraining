@@ -1,0 +1,15 @@
+# TRL 1.12.0 released 2026-08-26. Requires Python >=3.10.
+# Pin anything that resolves loosely after your first successful run.
+trl==1.12.0
+peft>=0.18,<0.19
+transformers>=4.57,<5.0
+datasets>=3.0
+accelerate>=1.0
+bitsandbytes>=0.45        # 4-bit, for the 1.5B stretch goal
+# torch: install the build that matches your CUDA. On Kaggle it is preinstalled.
+# Locally (CPU only, for tests): pip install torch --index-url https://download.pytorch.org/whl/cpu
+torch>=2.4
+pyyaml>=6.0
+matplotlib>=3.8
+pytest>=8.0
+huggingface_hub>=0.27

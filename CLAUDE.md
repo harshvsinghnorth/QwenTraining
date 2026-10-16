@@ -1,0 +1,154 @@
+# postrain — LLM post-training on a single T4
+
+## What this project is
+
+Taking `Qwen/Qwen2.5-0.5B` (base) through the full post-training stack and ending with a
+model that solves Countdown arithmetic by reasoning out loud. Four stages:
+
+```
+base model
+    │
+ [1] SFT  ────────────┬──────────────────┐
+  (format)            │                  │
+                 [2] Reward model   [4] GRPO
+                 (learned signal)   (verifiable signal)
+                      │
+                 [3] DPO
+```
+
+The two branches are two answers to *where does the training signal come from* —
+one learned from human preference pairs, one computed by a checker. They do not merge.
+The headline result of this project is the **comparison between them**, not any single
+technique.
+
+**Hard constraint: one NVIDIA T4 (16 GB) on Kaggle free tier, 30 GPU-hours/week.**
+Total budget for the project is ~28 GPU-hours. Every design decision follows from this.
+
+## Non-negotiable rules
+
+1. **The T4 is `sm_75` (Turing).** No bf16. No FlashAttention-2. Every single training
+   config must set `fp16=True, bf16=False`. TRL defaults to `bf16=True`, so omitting this
+   is a silent failure, not an error. If you add a config, set it there too.
+
+2. **The prompt format is defined once, in `postrain/data.py`, and never changes.**
+   A mismatch between the format SFT trains on and the format GRPO generates with is the
+   most expensive bug available here — nothing raises, everything quietly underperforms.
+   Every stage script asserts the template hash at startup. Do not bypass that assert.
+
+3. **Never `eval()` model output.** `postrain/rewards/countdown.py` parses with `ast` and
+   walks an allowlist of node types. Any new reward function that evaluates generated
+   text does the same.
+
+4. **The eval set is frozen.** `postrain/data.py::eval_split()` returns a deterministic
+   200-problem slice. Never train on it. Every reported number comes from it.
+
+5. **Nothing runs on GPU until it runs on `configs/tiny.yaml`.** Every script accepts
+   `--config`. `tiny.yaml` is 2 layers / 50 steps / 16 examples and completes on CPU in
+   under a minute. It catches shape errors, broken masking and a flat loss for free.
+
+6. **Checkpoint to the Hub, not to disk.** Kaggle sessions die mid-run. LoRA adapters for
+   a 0.5B model are 10–40 MB; push every 50 steps.
+
+## Current state
+
+**Implemented and tested** — don't rewrite these without a reason:
+
+- `postrain/data.py` — prompt template, dataset loading, frozen eval split
+- `postrain/rewards/registry.py` — the `@register(name)` decorator and `REWARDS` dict
+- `postrain/rewards/countdown.py` — safe AST evaluator + the Countdown reward
+- `postrain/eval.py` — pass@1 harness
+- `tests/test_rewards.py` — 9 cases, all passing, no GPU, no torch
+
+**Stubs raising `NotImplementedError`, with tests already written** — this is the work:
+
+| Function | File | Test |
+|---|---|---|
+| `build_labels` | `postrain/losses.py` | `tests/test_losses.py::TestBuildLabels` |
+| `bradley_terry_loss` | `postrain/losses.py` | `tests/test_losses.py::TestBradleyTerry` |
+| `dpo_loss` | `postrain/losses.py` | `tests/test_losses.py::TestDPO` |
+| `group_advantages` | `postrain/losses.py` | `tests/test_losses.py::TestGroupAdvantages` |
+| `has_signal` | `postrain/losses.py` | `tests/test_losses.py::TestGroupAdvantages` |
+
+Implement them from the docstrings until `pytest` is green. The reference values in the
+tests were computed independently — if your implementation disagrees, your implementation
+is wrong. **Do not change the expected values in the tests to make them pass.**
+
+The point of writing these by hand is understanding what TRL does. Once the tests pass,
+the stage scripts use TRL's trainers for the real runs, and
+`tests/test_losses.py::TestAgainstTRL` (skipped unless TRL is installed) asserts your
+versions match TRL's on the same batch. That assertion is the most valuable thing in this
+repo.
+
+**Not written yet** — the stage scripts in `scripts/` have correct configs and TODO bodies.
+
+## Stage order and what each produces
+
+| Stage | Script | GPU-h | Output | Measure |
+|---|---|---|---|---|
+| 0 · harness | — | 0.5 | baseline pass@1 | **record this number first** |
+| 1 · SFT | `scripts/01_sft.py` | 3.5 | parseable format | format adherence 0% → ~99% |
+| 2 · RM | `scripts/02_rm.py` | 1.5 | scalar scorer | held-out pref. accuracy (65–75% is honest) |
+| 3 · DPO | `scripts/03_dpo.py` | 4.5 | aligned model | win rate vs SFT, β sweep |
+| 4 · GRPO | `scripts/04_grpo.py` | 17 | reasoning model | pass@1 curve + length curve |
+
+Work them in order. Stage 4 depends on stage 1: GRPO learns only from its own samples, so
+if SFT didn't produce parseable output, every reward is 0, every advantage is 0, and
+nothing trains. **Check format adherence before starting any RL run.**
+
+## SFT data does not exist and must be bootstrapped
+
+`Jiayi-Pan/Countdown-Tasks-3to4` has only `nums` and `target` — no solutions. Stage 1's
+training data is generated by rejection sampling:
+
+1. Few-shot `Qwen2.5-0.5B-Instruct` with 3 hand-written examples in our format
+2. Sample 8 completions at `temperature=1.0` for ~20k training problems
+3. Score every completion with `REWARDS["countdown"]`
+4. Keep only verified-correct ones → that's the SFT set
+
+Expect a low single-digit yield. **The yield rate is itself a result worth reporting.**
+This is `scripts/00_bootstrap.py` and it is the expensive half of week 2 (~2 GPU-h).
+
+## Conventions
+
+- Configs are YAML in `configs/`, loaded with `postrain.config.load()`. No argparse
+  flags for hyperparameters — everything that affects a result lives in a committed file.
+- Results (plots, JSON metrics, sample completions) go in `results/<stage>/`, committed.
+  A result not committed did not happen.
+- One commit per stage milestone. Commit messages name the metric that moved.
+- Reward functions are registered, never imported directly by trainers. Adding GSM8K or a
+  code-execution task = one new file in `postrain/rewards/` + one config line. Trainers
+  look up `REWARDS[cfg.task]` and never change.
+- `pytest` must be green before any GPU run. It takes 2 seconds.
+
+## Commands
+
+```bash
+pip install -r requirements.txt
+pytest                                              # must be green
+pytest -k rewards                                   # no torch needed
+
+python -m postrain.eval --model Qwen/Qwen2.5-0.5B   # the baseline
+python scripts/01_sft.py --config configs/tiny.yaml  # CPU smoke test
+python scripts/01_sft.py --config configs/sft.yaml   # the real run (Kaggle)
+```
+
+## Things that will go wrong
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| NaN / wild loss spikes | fp16 without scaling, or config assumed bf16 | `fp16=True, bf16=False`; fp32 master weights |
+| Trains fine, never improves | chat template differs between stages | the template assert exists for this |
+| GRPO reward flat at 0.1 | SFT didn't take, completions don't parse | check format adherence first |
+| GRPO advantages all 0 | temperature too low, or degenerate groups | `temperature=1.0`; log zero-variance drop rate |
+| Reward climbs, quality drops | reward hacking | `log_completions=True` and actually read them |
+| Model generates problems not solutions | prompt tokens unmasked in SFT loss | `completion_only_loss=True`; assert label count |
+| DPO loss great, samples gibberish | β too low, drifted off reference | raise β; log KL every step |
+| OOM during generation | KV cache for G × batch sequences | lower `num_generations` first |
+| Session died at step 380 | Kaggle | push adapters to Hub every 50 steps |
+
+## Versions
+
+Pinned in `requirements.txt`. TRL 1.12.0 (released 2026-08-26) is what the stage scripts
+were written against; notably its `GRPOConfig.beta` defaults to `0.0` (KL off). This
+ecosystem breaks APIs often — if a signature doesn't match, check the docs rather than
+guessing, and update the pin deliberately.

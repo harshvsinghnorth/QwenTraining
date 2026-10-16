@@ -1,0 +1,34 @@
+# CPU smoke test. Runs in well under a minute on any laptop, no GPU.
+# Every script must work with this before it touches Kaggle.
+# Model is a tiny randomly-initialised config, NOT a download.
+name: tiny
+task: countdown
+
+model:
+  tiny_init: true          # build a 2-layer random model instead of downloading
+  hidden_size: 64
+  num_hidden_layers: 2
+  num_attention_heads: 4
+  num_key_value_heads: 2
+  intermediate_size: 128
+
+data:
+  train_rows: 16
+  eval_rows: 8
+  max_nums: 3
+
+train:
+  max_steps: 5
+  per_device_train_batch_size: 2
+  gradient_accumulation_steps: 1
+  learning_rate: 1.0e-3
+  max_length: 128
+  fp16: false              # CPU: no fp16
+  bf16: false
+  gradient_checkpointing: false
+  report_to: []
+
+grpo:
+  num_generations: 2
+  max_completion_length: 32
+  temperature: 1.0

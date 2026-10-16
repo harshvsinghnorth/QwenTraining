@@ -1,0 +1,24 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+
+# model artefacts — adapters live on the Hub, not in git
+checkpoints/
+outputs/
+wandb/
+*.safetensors
+*.bin
+
+# datasets cache
+data/cache/
+.cache/
+
+# keep results/ tracked — plots and metrics are the deliverable.
+# but not the raw generation dumps, which are large:
+results/**/raw_completions*.jsonl
+
+.ipynb_checkpoints/
+.DS_Store
+.pytest_cache/

@@ -1,0 +1,35 @@
+# Stage 2 — reward model. ~1.5 GPU-h on a T4.
+# This is the "learned signal" branch. Countdown does not need it; you build it to
+# understand the half of post-training where no checker can exist.
+name: rm
+task: preference
+
+model:
+  base: Qwen/Qwen2.5-0.5B-Instruct    # value head on top; num_labels=1 set by TRL
+
+lora:
+  r: 16
+  lora_alpha: 32
+  lora_dropout: 0.05
+  target_modules: [q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj]
+
+data:
+  dataset: trl-lib/ultrafeedback_binarized
+  train_rows: 20000
+  eval_rows: 1000
+
+train:
+  num_train_epochs: 1
+  per_device_train_batch_size: 4
+  gradient_accumulation_steps: 4
+  learning_rate: 1.0e-4
+  max_length: 1024
+  gradient_checkpointing: true
+  fp16: true
+  bf16: false
+  push_to_hub: true
+
+report:
+  # the two numbers that make this stage worth writing up
+  preference_accuracy: true
+  length_bias_scatter: true           # reward vs response length, fit a line

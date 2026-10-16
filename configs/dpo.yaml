@@ -1,0 +1,42 @@
+# Stage 3 — DPO. ~1.5 GPU-h per beta value; run all three (~4.5 GPU-h).
+# The reference model is the LoRA-disabled base: no second model in VRAM.
+name: dpo
+task: preference
+
+model:
+  base: Qwen/Qwen2.5-0.5B
+  sft_adapter: null                   # set to your stage-1 Hub repo id
+
+lora:
+  r: 16
+  lora_alpha: 32
+  lora_dropout: 0.05
+  target_modules: [q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj]
+
+data:
+  dataset: trl-lib/ultrafeedback_binarized
+  train_rows: 20000
+
+train:
+  beta: 0.1                           # the sweep variable: run 0.5, 0.1, 0.01
+  loss_type: sigmoid
+  num_train_epochs: 1
+  per_device_train_batch_size: 2
+  gradient_accumulation_steps: 8
+  learning_rate: 1.0e-5               # adapters want ~10x the full-FT default
+  max_length: 1024
+  gradient_checkpointing: true
+  fp16: true
+  bf16: false
+  push_to_hub: true
+
+sweep:
+  beta: [0.5, 0.1, 0.01]
+  # 0.01 is expected to collapse into repetitive text that games the objective.
+  # That is the point. Capture the samples.
+
+report:
+  log_kl_every_step: true
+  win_rate_judge: rm                  # your stage-2 reward model
+  # NOTE: the RM has measured length bias, so judging a possibly-longer model with
+  # it is circular. Always report mean response length next to the win rate.
