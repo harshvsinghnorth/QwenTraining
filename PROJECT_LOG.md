@@ -145,7 +145,7 @@ so any run can be reproduced from the repo alone.
 
 | Stage | What | GPU-h | Status | Key number |
 |---|---|---|---|---|
-| — | Hand-written losses (`losses.py`) | 0 | **in progress**: 6 stubs left | tests: 33 / 72 passing |
+| — | Hand-written losses (`losses.py`) | 0 | **in progress**: 1 of 6 done (`build_labels`) | tests: 38 / 72 passing |
 | 0 | Baseline eval (base + Instruct) | 0.5 | not started | pass@1: — |
 | 0b | Bootstrap SFT data | 2 | not started | yield: — |
 | 1 | SFT | 1.5 | not started | format adherence: — |
@@ -260,3 +260,28 @@ separation of responsibilities, status board, known gaps, and this log.
 
 **Next:** implement the six stubs in `postrain/losses.py` until all 72 tests pass,
 then commit. After that comes stage 0, the baseline eval.
+
+### 2026-12-13 — Stub 1 of 6: `build_labels` (SFT label masking)
+
+**What:** Implemented `build_labels` in `postrain/losses.py`, written by Claude
+after the user got stuck, then explained line by line:
+
+```python
+input_ids = prompt_ids + completion_ids                      # what the model reads
+labels = [IGNORE_INDEX] * len(prompt_ids) + completion_ids   # what it is graded on
+return input_ids, labels
+```
+
+**Why it matters:** `IGNORE_INDEX` is `-100`, which PyTorch's `cross_entropy` skips.
+Putting `-100` on every prompt position means SFT learns only from the *answer*,
+not from the puzzle text. Without this, the model learns to write Countdown
+problems instead of solving them. TRL does the same thing when
+`completion_only_loss: true` is set in `configs/sft.yaml`.
+
+**Python used:** list joining (`a + b`), list repetition (`[x] * n`), `len()`.
+An empty prompt works automatically, because `[-100] * 0` is `[]`.
+
+**Outcome:** `TestBuildLabels`: 5 / 5 pass. Full suite: **38 passed, 34 failed**
+(previously 33 / 39).
+
+**Next:** `has_signal`, then `group_advantages` (GRPO).

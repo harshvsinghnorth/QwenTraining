@@ -61,7 +61,9 @@ def build_labels(
     Invariant worth asserting in your training script:
         sum(l != IGNORE_INDEX for l in labels) == len(completion_ids)
     """
-    raise NotImplementedError("implement me — see tests/test_losses.py::TestBuildLabels")
+    input_ids = prompt_ids + completion_ids
+    labels = [IGNORE_INDEX] * len(prompt_ids) + completion_ids
+    return input_ids, labels
 
 
 def sequence_logprobs(logits: torch.Tensor, labels: torch.Tensor) -> torch.Tensor:
