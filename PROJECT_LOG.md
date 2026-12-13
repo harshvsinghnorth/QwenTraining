@@ -166,8 +166,6 @@ Things noticed in the scaffold that will need fixing when we reach them:
   2-layer random model. Fix this before the first CPU smoke test.
 - **`grpo.yaml` / `grpo_smoke.yaml` set `filter_zero_variance: true`, but `04_grpo.py`
   never passes it to the trainer.** Wire it up, or log the drop rate with `has_signal`.
-- **`notebooks/kaggle_runner.ipynb` has `REPO = "https://github.com/YOURNAME/postrain.git"`.**
-  The repo needs to be on GitHub, with this URL set, before the first Kaggle run.
 - **The docs undercount the stubs.** `CLAUDE.md` lists 5 functions to implement;
   there are 6 (`sequence_logprobs` is missing from its table). `grpo_loss` is a 7th,
   optional, untested one.
@@ -285,3 +283,16 @@ An empty prompt works automatically, because `[-100] * 0` is `[]`.
 (previously 33 / 39).
 
 **Next:** `has_signal`, then `group_advantages` (GRPO).
+
+### 2026-12-13 — Repo published to GitHub
+
+**What:** Created `https://github.com/harshvsinghnorth/QwenTraining` (empty, made on
+github.com), added it as the `origin` remote, and pushed `main` (3 commits). Set
+`REPO` in `notebooks/kaggle_runner.ipynb` to this URL, replacing the `YOURNAME`
+placeholder.
+
+**Why:** Kaggle runs work by cloning the repo, so the code has to live on GitHub
+before any GPU run. It is also the backup of the project.
+
+**Workflow from now on:** work locally → `pytest` → commit → `git push` → Kaggle
+clones the latest `main`.
