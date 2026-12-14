@@ -145,7 +145,7 @@ so any run can be reproduced from the repo alone.
 
 | Stage | What | GPU-h | Status | Key number |
 |---|---|---|---|---|
-| — | Hand-written losses (`losses.py`) | 0 | **in progress**: 1 of 6 done (`build_labels`) | tests: 38 / 72 passing |
+| — | Hand-written losses (`losses.py`) | 0 | **in progress**: 2 of 6 done (`build_labels`, `has_signal`) | tests: 42 / 72 passing |
 | 0 | Baseline eval (base + Instruct) | 0.5 | not started | pass@1: — |
 | 0b | Bootstrap SFT data | 2 | not started | yield: — |
 | 1 | SFT | 1.5 | not started | format adherence: — |
@@ -296,3 +296,36 @@ before any GPU run. It is also the backup of the project.
 
 **Workflow from now on:** work locally → `pytest` → commit → `git push` → Kaggle
 clones the latest `main`.
+
+### 2026-12-13 — Stub 2 of 6: `has_signal` (GRPO group filter)
+
+**What:** Implemented `has_signal` in `postrain/losses.py`, walked through step by step:
+
+```python
+return rewards.std(unbiased=False).item() > tol
+```
+
+**The idea:** GRPO samples a *group* of answers to one puzzle and learns from how
+they differ. If every answer got the same reward (all right = too easy, all wrong
+= too hard), there is nothing to compare, every advantage is 0, and the group
+teaches nothing. Standard deviation measures "how spread out are the rewards?",
+so a std of 0 means "no signal, drop this group".
+
+| rewards | std | has_signal |
+|---|---|---|
+| `[1, 0, 0, 1]` | 0.5 | True: keep |
+| `[1, 1, 1, 1, 1, 1, 1, 1]` | 0.0 | False: drop |
+| `[0, 0, 0, 0, 0, 0, 0, 0]` | 0.0 | False: drop |
+
+**PyTorch used (first time):**
+- `.std(unbiased=False)`: the *population* standard deviation (divide by N, not
+  N−1). This matches what GRPO and TRL use.
+- `.item()`: turns a one-number tensor into a plain Python float, so the `>`
+  comparison gives a Python `bool`. The test requires a real `bool` because it
+  gates a Python `if`.
+- `tol` (1e-6) instead of `== 0`: floats are rarely *exactly* zero, so we compare
+  against a tiny threshold.
+
+**Outcome:** the 4 `has_signal` tests pass. Full suite: **42 passed, 30 failed**.
+
+**Next:** `group_advantages`, which uses the same std, plus the mean.

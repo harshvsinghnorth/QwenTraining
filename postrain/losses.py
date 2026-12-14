@@ -263,9 +263,7 @@ def has_signal(rewards: torch.Tensor, tol: float = 1e-6) -> bool:
     Returns:
         True if the group should be kept.
     """
-    raise NotImplementedError(
-        "implement me — see tests/test_losses.py::TestGroupAdvantages"
-    )
+    return rewards.std(unbiased=False).item() > tol
 
 
 def grpo_loss(
